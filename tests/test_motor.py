@@ -4,37 +4,92 @@ import pytest
 from robot_sim.motor import Motor
 
 
-def test_motor_starts_at_zero():
+DT = 0.00001  # 10 microseconds
+
+
+def test_motor_starts_at_rest():
     motor = Motor()
 
+    assert motor.current == pytest.approx(0.0)
     assert motor.angular_velocity == pytest.approx(0.0)
 
 
-def test_motor_accelerates():
-    motor = Motor(time_constant=0.2)
+def test_electrical_current_response():
+    motor = Motor()
 
-    speed = motor.update(10.0, 0.1)
+    motor.update(voltage=6.0, dt=DT)
 
-    assert speed == pytest.approx(5.0)
-
-
-def test_motor_approaches_target():
-    motor = Motor(time_constant=0.2)
-
-    for _ in range(20):
-        motor.update(10.0, 0.01)
-
-    assert motor.angular_velocity > 6.0
-    assert motor.angular_velocity < 10.0
+    # Current rises, while rotation generates back-EMF.
+    assert 0.0 < motor.current < 0.12
+    assert motor.angular_velocity > 0.0
 
 
-def test_motor_rejects_negative_time():
+def test_back_emf_reduces_current():
+    motor = Motor(angular_velocity=100.0)
+
+    motor.update(voltage=0.0, dt=DT)
+
+    assert motor.current < 0.0
+
+
+def test_motor_accelerates_under_voltage():
+    motor = Motor()
+
+    for _ in range(1000):
+        motor.update(voltage=6.0, dt=DT)
+
+    assert motor.current > 0.0
+    assert motor.angular_velocity > 0.0
+
+
+def test_load_torque_reduces_acceleration():
+    unloaded = Motor()
+    loaded = Motor()
+
+    for _ in range(1000):
+        unloaded.update(voltage=6.0, dt=DT)
+        loaded.update(voltage=6.0, dt=DT, load_torque=0.005)
+
+    assert loaded.angular_velocity < unloaded.angular_velocity
+
+
+def test_zero_voltage_slows_motor():
+    motor = Motor(angular_velocity=100.0)
+
+    for _ in range(1000):
+        motor.update(voltage=0.0, dt=DT)
+
+    assert motor.angular_velocity < 100.0
+    assert motor.angular_velocity > 0.0
+
+
+def test_zero_time_does_not_change_state():
+    motor = Motor(current=1.0, angular_velocity=50.0)
+
+    speed = motor.update(voltage=6.0, dt=0.0)
+
+    assert motor.current == pytest.approx(1.0)
+    assert motor.angular_velocity == pytest.approx(50.0)
+    assert speed == pytest.approx(50.0)
+
+
+def test_negative_time_is_rejected():
     motor = Motor()
 
     with pytest.raises(ValueError):
-        motor.update(10.0, -0.1)
+        motor.update(voltage=6.0, dt=-DT)
 
 
-def test_motor_rejects_invalid_time_constant():
+def test_invalid_resistance_is_rejected():
     with pytest.raises(ValueError):
-        Motor(time_constant=0.0)
+        Motor(resistance=0.0)
+
+
+def test_invalid_inductance_is_rejected():
+    with pytest.raises(ValueError):
+        Motor(inductance=0.0)
+
+
+def test_invalid_inertia_is_rejected():
+    with pytest.raises(ValueError):
+        Motor(inertia=0.0)

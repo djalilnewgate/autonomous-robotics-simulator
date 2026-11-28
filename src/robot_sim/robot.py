@@ -67,16 +67,16 @@ class Robot:
 
         self.update(v_left, v_right, dt)
 
-    def update_from_motor_commands(
+    def update_from_motor_voltages(
         self,
-        target_left: float,
-        target_right: float,
+        voltage_left: float,
+        voltage_right: float,
         dt: float
     ) -> None:
-        """Update robot using target wheel angular velocities."""
+        """Update robot using left and right motor voltages."""
 
-        omega_left = self.left_motor.update(target_left, dt)
-        omega_right = self.right_motor.update(target_right, dt)
+        omega_left = self.left_motor.update(voltage_left, dt)
+        omega_right = self.right_motor.update(voltage_right, dt)
 
         self.update_from_wheel_angular_velocity(
             omega_left,

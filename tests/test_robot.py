@@ -48,6 +48,7 @@ def test_negative_time():
     with pytest.raises(ValueError):
         robot.update(1.0, 1.0, -1.0)
 
+
 def test_wheel_angular_velocity_straight_motion():
     robot = Robot(wheel_radius=0.05)
 
@@ -72,35 +73,39 @@ def test_wheel_angular_velocity_rotation():
     assert robot.y == pytest.approx(0.0)
     assert robot.theta == pytest.approx(expected_theta)
 
-def test_robot_accelerates_through_motors():
+
+def test_robot_accelerates_under_voltage():
     robot = Robot()
 
-    robot.update_from_motor_commands(10.0, 10.0, 0.1)
+    robot.update_from_motor_voltages(10.0, 10.0, 0.1)
 
-    assert robot.left_motor.angular_velocity == pytest.approx(5.0)
-    assert robot.right_motor.angular_velocity == pytest.approx(5.0)
+    assert robot.left_motor.angular_velocity > 0.0
+    assert robot.right_motor.angular_velocity > 0.0
 
-    assert robot.x == pytest.approx(0.025)
-    assert robot.y == pytest.approx(0.0)
+    assert robot.left_motor.angular_velocity == pytest.approx(
+        robot.right_motor.angular_velocity
+    )
+
+    assert robot.x > 0.0
 
 
-def test_robot_turns_through_motors():
+def test_robot_turns_under_differential_voltage():
     robot = Robot()
 
-    robot.update_from_motor_commands(-10.0, 10.0, 0.1)
+    robot.update_from_motor_voltages(-10.0, 10.0, 0.1)
 
     assert robot.x == pytest.approx(0.0)
     assert robot.y == pytest.approx(0.0)
     assert robot.theta != pytest.approx(0.0)
 
 
-def test_robot_motors_slow_down_when_command_is_zero():
+def test_robot_slows_down_with_zero_voltage():
     robot = Robot()
 
-    robot.update_from_motor_commands(10.0, 10.0, 0.1)
+    robot.update_from_motor_voltages(10.0, 10.0, 0.1)
     previous_speed = robot.left_motor.angular_velocity
 
-    robot.update_from_motor_commands(0.0, 0.0, 0.1)
+    robot.update_from_motor_voltages(0.0, 0.0, 0.1)
 
     assert robot.left_motor.angular_velocity < previous_speed
     assert robot.left_motor.angular_velocity > 0.0
