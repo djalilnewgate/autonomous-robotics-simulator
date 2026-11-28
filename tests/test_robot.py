@@ -3,6 +3,7 @@ import math
 import pytest
 
 from robot_sim.robot import Robot
+from robot_sim.config import RobotConfig
 
 
 def test_straight_motion():
@@ -29,7 +30,9 @@ def test_rotation_in_place():
 
 
 def test_circular_motion():
-    robot = Robot(wheel_base=0.2)
+    config = RobotConfig(wheel_base=0.2)
+    robot = Robot(config=config)
+
     robot.update(0.5, 1.0, 0.1)
 
     v = 0.75
@@ -50,7 +53,8 @@ def test_negative_time():
 
 
 def test_wheel_angular_velocity_straight_motion():
-    robot = Robot(wheel_radius=0.05)
+    config = RobotConfig(wheel_radius=0.05)
+    robot = Robot(config=config)
 
     robot.update_from_wheel_angular_velocity(10.0, 10.0, 2.0)
 
@@ -60,7 +64,8 @@ def test_wheel_angular_velocity_straight_motion():
 
 
 def test_wheel_angular_velocity_rotation():
-    robot = Robot(wheel_radius=0.05, wheel_base=0.2)
+    config = RobotConfig(wheel_radius=0.05, wheel_base=0.2)
+    robot = Robot(config=config)
 
     robot.update_from_wheel_angular_velocity(-10.0, 10.0, 1.0)
 
@@ -109,3 +114,21 @@ def test_robot_slows_down_with_zero_voltage():
 
     assert robot.left_motor.angular_velocity < previous_speed
     assert robot.left_motor.angular_velocity > 0.0
+
+
+def test_custom_robot_dimensions():
+    config = RobotConfig(wheel_radius=0.03, wheel_base=0.18)
+    robot = Robot(config=config)
+
+    assert robot.config.wheel_radius == 0.03
+    assert robot.config.wheel_base == 0.18
+
+
+def test_invalid_wheel_radius():
+    with pytest.raises(ValueError):
+        RobotConfig(wheel_radius=0)
+
+
+def test_invalid_wheel_base():
+    with pytest.raises(ValueError):
+        RobotConfig(wheel_base=-0.1)

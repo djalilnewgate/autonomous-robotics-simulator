@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 import math
 
 from robot_sim.motor import Motor
+from robot_sim.config import RobotConfig
 
 
 @dataclass
@@ -13,8 +14,7 @@ class Robot:
     y: float = 0.0
     theta: float = 0.0
 
-    wheel_radius: float = 0.05
-    wheel_base: float = 0.20
+    config: RobotConfig = field(default_factory=RobotConfig)
 
     left_motor: Motor = field(default_factory=Motor)
     right_motor: Motor = field(default_factory=Motor)
@@ -25,11 +25,10 @@ class Robot:
         if dt < 0:
             raise ValueError("Time step cannot be negative.")
 
-        if self.wheel_radius <= 0 or self.wheel_base <= 0:
-            raise ValueError("Robot dimensions must be positive.")
+        wheel_base = self.config.wheel_base
 
         v = (v_right + v_left) / 2
-        omega = (v_right - v_left) / self.wheel_base
+        omega = (v_right - v_left) / wheel_base
 
         if abs(omega) < 1e-9:
             self.x += v * math.cos(self.theta) * dt
@@ -62,8 +61,10 @@ class Robot:
     ) -> None:
         """Update robot pose from wheel angular velocities in rad/s."""
 
-        v_left = self.wheel_radius * omega_left
-        v_right = self.wheel_radius * omega_right
+        wheel_radius = self.config.wheel_radius
+
+        v_left = wheel_radius * omega_left
+        v_right = wheel_radius * omega_right
 
         self.update(v_left, v_right, dt)
 
