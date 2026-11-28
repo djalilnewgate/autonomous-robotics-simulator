@@ -49,3 +49,16 @@ class Robot:
             math.sin(self.theta),
             math.cos(self.theta)
         )
+
+    def update_from_wheel_angular_velocity(
+        self,
+        omega_left: float,
+        omega_right: float,
+        dt: float
+    ) -> None:
+        """Update robot pose from wheel angular velocities in rad/s."""
+
+        v_left = self.wheel_radius * omega_left
+        v_right = self.wheel_radius * omega_right
+
+        self.update(v_left, v_right, dt)

@@ -47,3 +47,27 @@ def test_negative_time():
 
     with pytest.raises(ValueError):
         robot.update(1.0, 1.0, -1.0)
+
+def test_wheel_angular_velocity_straight_motion():
+    robot = Robot(wheel_radius=0.05)
+
+    robot.update_from_wheel_angular_velocity(10.0, 10.0, 2.0)
+
+    assert robot.x == pytest.approx(1.0)
+    assert robot.y == pytest.approx(0.0)
+    assert robot.theta == pytest.approx(0.0)
+
+
+def test_wheel_angular_velocity_rotation():
+    robot = Robot(wheel_radius=0.05, wheel_base=0.2)
+
+    robot.update_from_wheel_angular_velocity(-10.0, 10.0, 1.0)
+
+    expected_theta = math.atan2(
+        math.sin(5.0),
+        math.cos(5.0)
+    )
+
+    assert robot.x == pytest.approx(0.0)
+    assert robot.y == pytest.approx(0.0)
+    assert robot.theta == pytest.approx(expected_theta)
