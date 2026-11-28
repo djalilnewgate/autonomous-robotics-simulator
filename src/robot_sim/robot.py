@@ -1,6 +1,8 @@
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
+
+from robot_sim.motor import Motor
 
 
 @dataclass
@@ -13,6 +15,9 @@ class Robot:
 
     wheel_radius: float = 0.05
     wheel_base: float = 0.20
+
+    left_motor: Motor = field(default_factory=Motor)
+    right_motor: Motor = field(default_factory=Motor)
 
     def update(self, v_left: float, v_right: float, dt: float) -> None:
         """Update robot pose using exact kinematic integration."""
@@ -44,7 +49,6 @@ class Robot:
 
             self.theta = new_theta
 
-        # Normalize orientation to [-pi, pi].
         self.theta = math.atan2(
             math.sin(self.theta),
             math.cos(self.theta)
@@ -62,3 +66,20 @@ class Robot:
         v_right = self.wheel_radius * omega_right
 
         self.update(v_left, v_right, dt)
+
+    def update_from_motor_commands(
+        self,
+        target_left: float,
+        target_right: float,
+        dt: float
+    ) -> None:
+        """Update robot using target wheel angular velocities."""
+
+        omega_left = self.left_motor.update(target_left, dt)
+        omega_right = self.right_motor.update(target_right, dt)
+
+        self.update_from_wheel_angular_velocity(
+            omega_left,
+            omega_right,
+            dt
+        )
