@@ -80,7 +80,7 @@ while elapsed < duration - 1e-12:
         voltage_right,
         step_dt,
         load_torque_left=0.0,
-        load_torque_right=0.02,
+        load_torque_right=(0.02 if 7<=elapsed<=9 else 0.0),
     )
 
     elapsed += step_dt
@@ -93,6 +93,7 @@ while elapsed < duration - 1e-12:
     right_velocity.append(
         simulation.robot.right_motor.angular_velocity
     )
+
 
 def analyze_transition(time, velocity, old_target, new_target, transition_time):
 
@@ -107,7 +108,7 @@ def analyze_transition(time, velocity, old_target, new_target, transition_time):
     if target_change == 0:
         raise ValueError("Target velocity must change.")
 
-    # Limit the analysis to the current target interval
+    # Limit analysis to the current target interval
     end_time = min(transition_time + 5.0, time[-1])
 
     end_index = next(
@@ -151,7 +152,7 @@ def analyze_transition(time, velocity, old_target, new_target, transition_time):
             settling_time = time[i] - transition_time
             break
 
-    # Find the extreme velocity during this transition
+    # Find extreme velocity during this transition
     interval_velocity = velocity[start_index:end_index]
 
     peak_velocity = (
@@ -160,11 +161,77 @@ def analyze_transition(time, velocity, old_target, new_target, transition_time):
         else min(interval_velocity)
     )
 
+    # Calculate overshoot and undershoot
+    overshoot = 0.0
+    undershoot = 0.0
+
+    if target_change > 0:
+        overshoot = max(0.0, peak_velocity - new_target)
+    else:
+        undershoot = max(0.0, new_target - peak_velocity)
+
+    overshoot_percent = (
+        overshoot / abs(target_change) * 100
+    )
+
+    undershoot_percent = (
+        undershoot / abs(target_change) * 100
+    )
+
     return {
         "response_time": response_time,
         "settling_time": settling_time,
         "peak_velocity": peak_velocity,
+        "overshoot_percent": overshoot_percent,
+        "undershoot_percent": undershoot_percent,
     }
+def analyze_disturbance(time, velocity, target, disturbance_end):
+
+    tolerance = 0.02 * abs(target)
+
+    disturbance_indices = [
+        i for i, t in enumerate(time)
+        if 7.0 <= t < disturbance_end
+    ]
+
+    disturbance_velocities = [
+        velocity[i] for i in disturbance_indices
+    ]
+
+    minimum_velocity = min(disturbance_velocities)
+    maximum_deviation = max(
+        abs(value - target)
+        for value in disturbance_velocities
+    )
+
+    recovery_time = None
+
+    recovery_indices = [
+        i for i, t in enumerate(time)
+        if t >= disturbance_end and t < 10.0
+    ]
+
+    for i in recovery_indices:
+
+        remaining_values = [
+            velocity[j]
+            for j in recovery_indices
+            if j >= i
+        ]
+
+        if remaining_values and all(
+            abs(value - target) <= tolerance
+            for value in remaining_values
+        ):
+            recovery_time = time[i] - disturbance_end
+            break
+
+    return {
+        "minimum_velocity": minimum_velocity,
+        "maximum_deviation": maximum_deviation,
+        "recovery_time": recovery_time,
+    }
+
 # Build target reference history
 target_values = []
 
@@ -176,7 +243,24 @@ for time in time_points:
             target = velocity
 
     target_values.append(target)
+# Analyze external disturbance response
+print("\nExternal Disturbance Analysis")
+print("-----------------------------")
 
+metrics = analyze_disturbance(
+    time_points,
+    right_velocity,
+    target=5.0,
+    disturbance_end=9.0,
+)
+
+print(f"Minimum velocity during disturbance: {metrics['minimum_velocity']:.3f} rad/s")
+print(f"Maximum deviation from target: {metrics['maximum_deviation']:.3f} rad/s")
+
+if metrics["recovery_time"] is None:
+    print("Recovery time: Not reached")
+else:
+    print(f"Recovery time: {metrics['recovery_time']:.3f} s")
 
 # Display final results
 print("\nPID Velocity Tracking Results")
@@ -233,6 +317,13 @@ for old_target, new_target, transition_time in transitions:
         print(
             f"Peak velocity: {metrics['peak_velocity']:.3f} rad/s"
         )
+        print(
+            f"Overshoot: {metrics['overshoot_percent']:.2f}%"
+             )
+
+        print(
+            f"Undershoot: {metrics['undershoot_percent']:.2f}%"
+             )
 # Plot target and measured wheel velocities
 plt.figure(figsize=(10, 6))
 
