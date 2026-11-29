@@ -1,3 +1,4 @@
+
 from dataclasses import dataclass, field
 
 from robot_sim.config import RobotConfig
@@ -33,8 +34,6 @@ class Experiment:
 
 @dataclass
 class ExperimentResult:
-    """Stores the results of an executed experiment."""
-
     name: str
     description: str
     robot_config: RobotConfig
@@ -42,6 +41,8 @@ class ExperimentResult:
     duration: float
     left_wheel_velocity: float
     right_wheel_velocity: float
+    time_step: float
+    steps: list[ExperimentStep] = field(default_factory=list)
 
     @property
     def final_x(self) -> float:
@@ -62,6 +63,7 @@ class ExperimentResult:
             * (self.left_wheel_velocity + self.right_wheel_velocity)
             / 2
         )
+
     def compare(self, other: "ExperimentResult") -> dict:
         """Compare this experiment result with another one."""
 

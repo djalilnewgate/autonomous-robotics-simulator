@@ -1,11 +1,12 @@
 
 from dataclasses import dataclass, field
+from copy import deepcopy
 
 from robot_sim.robot import Robot
 from robot_sim.trajectory import Trajectory
-from copy import deepcopy
-
 from robot_sim.experiment import Experiment, ExperimentResult
+
+
 @dataclass
 class Simulation:
     robot: Robot = field(default_factory=Robot)
@@ -41,6 +42,7 @@ class Simulation:
             self.robot,
             self.elapsed_time
         )
+
     def run_experiment(
         self,
         experiment: Experiment,
@@ -77,5 +79,7 @@ class Simulation:
             trajectory=deepcopy(self.trajectory),
             duration=self.elapsed_time - start_time,
             left_wheel_velocity=self.robot.left_motor.angular_velocity,
-            right_wheel_velocity=self.robot.right_motor.angular_velocity
+            right_wheel_velocity=self.robot.right_motor.angular_velocity,
+            time_step=dt,
+            steps=deepcopy(experiment.steps)
         )

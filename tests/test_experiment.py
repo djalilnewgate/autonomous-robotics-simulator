@@ -60,7 +60,9 @@ def test_experiment_returns_result():
     assert result.duration == pytest.approx(1.0)
     assert result.final_x > 0.0
     assert result.final_y == pytest.approx(0.0)
-
+    assert result.time_step == pytest.approx(0.01)
+    assert result.steps == experiment.steps
+    assert result.steps is not experiment.steps
 
 def test_experiment_result_stores_robot_configuration():
     simulation = Simulation(
@@ -106,3 +108,19 @@ def test_experiment_result_comparison():
     assert comparison["final_x_difference"] > 0.0
     assert comparison["final_y_difference"] == pytest.approx(0.0)
     assert comparison["linear_velocity_difference"] > 0.0
+
+def test_experiment_result_preserves_original_steps():
+    simulation = Simulation()
+    experiment = Experiment(name="Reproducibility Test")
+
+    original_step = ExperimentStep(6.0, 6.0, 1.0)
+    experiment.add_step(original_step)
+
+    result = simulation.run_experiment(experiment)
+
+    experiment.add_step(ExperimentStep(2.0, 6.0, 2.0))
+
+    assert len(result.steps) == 1
+    assert len(experiment.steps) == 2
+    assert result.steps[0] is not original_step
+    assert result.steps[0].voltage_left == 6.0
