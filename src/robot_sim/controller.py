@@ -121,3 +121,39 @@ class WheelVelocityController:
 
         self.left.reset()
         self.right.reset()
+@dataclass
+class WheelPositionController:
+    """Independent PID controllers for left and right wheel positions."""
+
+    left: PIDController
+    right: PIDController
+
+    def compute_voltages(
+        self,
+        target_left: float,
+        target_right: float,
+        measured_left: float,
+        measured_right: float,
+        dt: float,
+    ) -> tuple[float, float]:
+        """Calculate voltage commands from wheel-position errors."""
+
+        voltage_left = self.left.update(
+            target_left,
+            measured_left,
+            dt,
+        )
+
+        voltage_right = self.right.update(
+            target_right,
+            measured_right,
+            dt,
+        )
+
+        return voltage_left, voltage_right
+
+    def reset(self) -> None:
+        """Reset both wheel-position controllers."""
+
+        self.left.reset()
+        self.right.reset()

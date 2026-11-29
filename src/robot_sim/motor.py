@@ -14,6 +14,7 @@ class Motor:
     # Dynamic state
     current: float = 0.0
     angular_velocity: float = 0.0
+    angular_position: float = 0.0
 
     def _derivatives(
         self,

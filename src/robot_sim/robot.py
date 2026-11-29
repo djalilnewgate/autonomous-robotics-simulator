@@ -76,21 +76,27 @@ class Robot:
         )
 
     def _coupled_derivatives(
-    self,
-    state: tuple[float, ...],
-    voltage_left: float,
-    voltage_right: float,
-    load_torque_left: float = 0.0,
-    load_torque_right: float = 0.0,
+        self,
+        state: tuple[float, ...],
+        voltage_left: float,
+        voltage_right: float,
+        load_torque_left: float = 0.0,
+        load_torque_right: float = 0.0,
     ) -> tuple[float, ...]:
         """Calculate derivatives of the complete coupled system.
 
         State order:
         x, y, theta, current_left, current_right,
-        angular_velocity_left, angular_velocity_right.
+        angular_velocity_left, angular_velocity_right,
+        angular_position_left, angular_position_right.
         """
 
-        x, y, theta, i_left, i_right, w_left, w_right = state
+        (
+            x, y, theta,
+            i_left, i_right,
+            w_left, w_right,
+            position_left, position_right,
+        ) = state
 
         robot = self.config
         left = robot.left_motor
@@ -117,13 +123,13 @@ class Robot:
             left.torque_constant * i_left
             - left.friction * w_left
             - load_torque_left
-   )
+        )
 
         torque_right = (
             right.torque_constant * i_right
             - right.friction * w_right
             - load_torque_right
-   )
+        )
 
         # Solve the coupled mechanical equations.
         alpha_left = (
@@ -155,6 +161,10 @@ class Robot:
         dy = linear_velocity * math.sin(theta)
         dtheta = angular_velocity
 
+        # Wheel angular-position derivatives.
+        dposition_left = w_left
+        dposition_right = w_right
+
         return (
             dx,
             dy,
@@ -163,15 +173,17 @@ class Robot:
             di_right,
             alpha_left,
             alpha_right,
+            dposition_left,
+            dposition_right,
         )
 
     def update_from_motor_voltages(
-    self,
-    voltage_left: float,
-    voltage_right: float,
-    dt: float,
-    load_torque_left: float = 0.0,
-    load_torque_right: float = 0.0,
+        self,
+        voltage_left: float,
+        voltage_right: float,
+        dt: float,
+        load_torque_left: float = 0.0,
+        load_torque_right: float = 0.0,
     ) -> None:
         """Advance the coupled motor and chassis system using RK4."""
 
@@ -202,6 +214,8 @@ class Robot:
             self.right_motor.current,
             self.left_motor.angular_velocity,
             self.right_motor.angular_velocity,
+            self.left_motor.angular_position,
+            self.right_motor.angular_position,
         )
 
         def add_scaled(
@@ -216,31 +230,26 @@ class Robot:
 
         for _ in range(steps):
             k1 = self._coupled_derivatives(
-                state, voltage_left, voltage_right, load_torque_left, load_torque_right
+                state, voltage_left, voltage_right,
+                load_torque_left, load_torque_right
             )
 
             k2 = self._coupled_derivatives(
                 add_scaled(state, k1, h / 2),
-                voltage_left,
-                voltage_right,
-                load_torque_left,
-                load_torque_right,
+                voltage_left, voltage_right,
+                load_torque_left, load_torque_right
             )
 
             k3 = self._coupled_derivatives(
                 add_scaled(state, k2, h / 2),
-                voltage_left,
-                voltage_right,
-                load_torque_left,
-                load_torque_right,
+                voltage_left, voltage_right,
+                load_torque_left, load_torque_right
             )
 
             k4 = self._coupled_derivatives(
                 add_scaled(state, k3, h),
-                voltage_left,
-                voltage_right,
-                load_torque_left,
-                load_torque_right,
+                voltage_left, voltage_right,
+                load_torque_left, load_torque_right
             )
 
             state = tuple(
@@ -259,6 +268,8 @@ class Robot:
             self.right_motor.current,
             self.left_motor.angular_velocity,
             self.right_motor.angular_velocity,
+            self.left_motor.angular_position,
+            self.right_motor.angular_position,
         ) = state
 
         self.theta = math.atan2(

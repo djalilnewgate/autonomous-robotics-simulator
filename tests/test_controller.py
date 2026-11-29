@@ -1,8 +1,11 @@
 
 import pytest
 
-from robot_sim.controller import PIDController, WheelVelocityController
-
+from robot_sim.controller import (
+    PIDController,
+    WheelVelocityController,
+    WheelPositionController,
+)
 
 def test_proportional_control():
     controller = PIDController(kp=2.0, ki=0.0, kd=0.0)
@@ -114,6 +117,63 @@ def test_wheel_velocity_controller_reset():
     )
 
     controller.compute_voltages(10.0, 10.0, 5.0, 5.0, 0.1)
+    controller.reset()
+
+    assert controller.left.integral == 0.0
+    assert controller.right.integral == 0.0
+    assert controller.left.previous_error is None
+    assert controller.right.previous_error is None
+def test_wheel_position_controller():
+    controller = WheelPositionController(
+        left=PIDController(kp=2.0, ki=0.0, kd=0.0),
+        right=PIDController(kp=2.0, ki=0.0, kd=0.0),
+    )
+
+    voltage_left, voltage_right = controller.compute_voltages(
+        target_left=4.0,
+        target_right=2.0,
+        measured_left=1.0,
+        measured_right=2.0,
+        dt=0.1,
+    )
+
+    assert voltage_left == pytest.approx(6.0)
+    assert voltage_right == pytest.approx(0.0)
+
+
+def test_wheel_position_controller_saturation():
+    controller = WheelPositionController(
+        left=PIDController(
+            kp=10.0,
+            ki=0.0,
+            kd=0.0,
+            output_min=-12.0,
+            output_max=12.0,
+        ),
+        right=PIDController(
+            kp=10.0,
+            ki=0.0,
+            kd=0.0,
+            output_min=-12.0,
+            output_max=12.0,
+        ),
+    )
+
+    voltage_left, voltage_right = controller.compute_voltages(
+        10.0, 10.0, 0.0, 0.0, 0.1
+    )
+
+    assert voltage_left == pytest.approx(12.0)
+    assert voltage_right == pytest.approx(12.0)
+
+
+def test_wheel_position_controller_reset():
+    controller = WheelPositionController(
+        left=PIDController(kp=1.0, ki=1.0, kd=1.0),
+        right=PIDController(kp=1.0, ki=1.0, kd=1.0),
+    )
+
+    controller.compute_voltages(5.0, 5.0, 2.0, 2.0, 0.1)
     controller.reset()
 
     assert controller.left.integral == 0.0

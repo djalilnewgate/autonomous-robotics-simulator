@@ -39,3 +39,27 @@ def test_trajectories_have_independent_storage():
 
     assert len(first.time) == 1
     assert len(second.time) == 0
+def test_record_initial_wheel_positions():
+    robot = Robot()
+    trajectory = Trajectory()
+
+    trajectory.record(robot, 0.0)
+
+    assert trajectory.left_wheel_position == [0.0]
+    assert trajectory.right_wheel_position == [0.0]
+
+
+def test_record_wheel_positions_after_motor_update():
+    robot = Robot()
+    trajectory = Trajectory()
+
+    trajectory.record(robot, 0.0)
+
+    robot.update_from_motor_voltages(10.0, 10.0, 0.1)
+    trajectory.record(robot, 0.1)
+
+    assert len(trajectory.left_wheel_position) == 2
+    assert len(trajectory.right_wheel_position) == 2
+
+    assert trajectory.left_wheel_position[1] > 0.0
+    assert trajectory.right_wheel_position[1] > 0.0

@@ -200,3 +200,38 @@ def test_invalid_moment_of_inertia():
 
     with pytest.raises(ValueError):
         RobotConfig(moment_of_inertia=0)
+def test_initial_wheel_positions_are_zero():
+    robot = Robot()
+
+    assert robot.left_motor.angular_position == 0.0
+    assert robot.right_motor.angular_position == 0.0
+
+
+def test_wheel_positions_increase_under_positive_voltage():
+    robot = Robot()
+
+    robot.update_from_motor_voltages(10.0, 10.0, 0.1)
+
+    assert robot.left_motor.angular_position > 0.0
+    assert robot.right_motor.angular_position > 0.0
+
+    assert robot.left_motor.angular_position == pytest.approx(
+        robot.right_motor.angular_position
+    )
+
+
+def test_wheel_positions_integrate_angular_velocity():
+    robot = Robot()
+
+    robot.update_from_motor_voltages(10.0, 10.0, 0.1)
+
+    average_velocity = (
+        robot.left_motor.angular_velocity
+        + robot.right_motor.angular_velocity
+    ) / 2
+
+    assert robot.left_motor.angular_position > 0.0
+
+    assert robot.left_motor.angular_position < (
+        average_velocity * 0.1
+    )

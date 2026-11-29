@@ -2,6 +2,8 @@
 from dataclasses import dataclass, field
 import math
 
+from robot_sim import robot
+
 
 @dataclass
 class Trajectory:
@@ -11,15 +13,26 @@ class Trajectory:
     x: list[float] = field(default_factory=list)
     y: list[float] = field(default_factory=list)
     theta: list[float] = field(default_factory=list)
+    left_wheel_position: list[float] = field(default_factory=list)
+    right_wheel_position: list[float] = field(default_factory=list)
+    left_wheel_velocity: list[float] = field(default_factory=list)
+    right_wheel_velocity: list[float] = field(default_factory=list)
 
     def record(self, robot, elapsed_time: float) -> None:
-        """Record the robot's current pose."""
+        """Record the robot pose and wheel positions."""
 
         self.time.append(elapsed_time)
         self.x.append(robot.x)
         self.y.append(robot.y)
         self.theta.append(robot.theta)
-
+        self.left_wheel_velocity.append(robot.left_motor.angular_velocity)
+        self.right_wheel_velocity.append(robot.right_motor.angular_velocity) 
+        self.left_wheel_position.append(
+            robot.left_motor.angular_position
+        )
+        self.right_wheel_position.append(
+            robot.right_motor.angular_position
+        )
     def plot(self):
         """Plot the robot's trajectory and orientation."""
 

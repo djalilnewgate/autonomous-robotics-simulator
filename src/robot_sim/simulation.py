@@ -5,7 +5,10 @@ from copy import deepcopy
 from robot_sim.robot import Robot
 from robot_sim.trajectory import Trajectory
 from robot_sim.experiment import Experiment, ExperimentResult
-from robot_sim.controller import WheelVelocityController
+from robot_sim.controller import (
+    WheelVelocityController,
+    WheelPositionController,
+)
 
 @dataclass
 class Simulation:
@@ -70,6 +73,47 @@ class Simulation:
 
             measured_left = self.robot.left_motor.angular_velocity
             measured_right = self.robot.right_motor.angular_velocity
+
+            voltage_left, voltage_right = (
+                controller.compute_voltages(
+                    target_left,
+                    target_right,
+                    measured_left,
+                    measured_right,
+                    step_dt,
+                )
+            )
+
+            self.step(
+                voltage_left,
+                voltage_right,
+                step_dt,
+            )
+
+            elapsed += step_dt
+    def run_position_control(
+        self,
+        controller: WheelPositionController,
+        target_left: float,
+        target_right: float,
+        duration: float,
+        dt: float = 0.01,
+    ) -> None:
+        """Control both wheel positions using closed-loop PID."""
+
+        if duration <= 0:
+            raise ValueError("Duration must be positive.")
+
+        if dt <= 0:
+            raise ValueError("Time step must be positive.")
+
+        elapsed = 0.0
+
+        while elapsed < duration - 1e-12:
+            step_dt = min(dt, duration - elapsed)
+
+            measured_left = self.robot.left_motor.angular_position
+            measured_right = self.robot.right_motor.angular_position
 
             voltage_left, voltage_right = (
                 controller.compute_voltages(

@@ -3,7 +3,11 @@ import pytest
 
 from robot_sim.simulation import Simulation
 from robot_sim.experiment import Experiment, ExperimentStep
-from robot_sim.controller import PIDController, WheelVelocityController
+from robot_sim.controller import (
+    PIDController,
+    WheelVelocityController,
+    WheelPositionController,
+)
 
 def test_simulation_rejects_zero_time_step():
     simulation = Simulation()
@@ -167,4 +171,81 @@ def test_velocity_control_rejects_invalid_time_step():
     with pytest.raises(ValueError):
         simulation.run_velocity_control(
             controller, 10.0, 10.0, duration=1.0, dt=0.0
+        )
+def test_position_control_advances_simulation():
+    simulation = Simulation()
+
+    controller = WheelPositionController(
+        left=PIDController(
+            kp=5.0, ki=0.0, kd=0.0,
+            output_min=-12.0, output_max=12.0,
+        ),
+        right=PIDController(
+            kp=5.0, ki=0.0, kd=0.0,
+            output_min=-12.0, output_max=12.0,
+        ),
+    )
+
+    simulation.run_position_control(
+        controller,
+        target_left=1.0,
+        target_right=1.0,
+        duration=0.5,
+        dt=0.01,
+    )
+
+    assert simulation.elapsed_time == pytest.approx(0.5)
+    assert len(simulation.trajectory.time) == 51
+
+    assert simulation.robot.left_motor.angular_position > 0.0
+    assert simulation.robot.right_motor.angular_position > 0.0
+
+
+def test_position_control_handles_different_wheel_targets():
+    simulation = Simulation()
+
+    controller = WheelPositionController(
+        left=PIDController(kp=5.0, ki=0.0, kd=0.0),
+        right=PIDController(kp=5.0, ki=0.0, kd=0.0),
+    )
+
+    simulation.run_position_control(
+        controller,
+        target_left=2.0,
+        target_right=0.5,
+        duration=0.5,
+        dt=0.01,
+    )
+
+    assert (
+        simulation.robot.left_motor.angular_position
+        > simulation.robot.right_motor.angular_position
+    )
+
+
+def test_position_control_rejects_zero_duration():
+    simulation = Simulation()
+
+    controller = WheelPositionController(
+        PIDController(1.0, 0.0, 0.0),
+        PIDController(1.0, 0.0, 0.0),
+    )
+
+    with pytest.raises(ValueError):
+        simulation.run_position_control(
+            controller, 1.0, 1.0, duration=0.0
+        )
+
+
+def test_position_control_rejects_invalid_time_step():
+    simulation = Simulation()
+
+    controller = WheelPositionController(
+        PIDController(1.0, 0.0, 0.0),
+        PIDController(1.0, 0.0, 0.0),
+    )
+
+    with pytest.raises(ValueError):
+        simulation.run_position_control(
+            controller, 1.0, 1.0, duration=1.0, dt=0.0
         )
