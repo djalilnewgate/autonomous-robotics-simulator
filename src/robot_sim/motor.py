@@ -1,37 +1,19 @@
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
+
+from robot_sim.config import MotorConfig
 
 
 @dataclass
 class Motor:
     """Generic brushed DC motor with RK4 numerical integration."""
 
-    resistance: float = 2.0
-    inductance: float = 0.0005
-    torque_constant: float = 0.02
-    back_emf_constant: float = 0.02
-    inertia: float = 0.0001
-    friction: float = 0.0001
+    config: MotorConfig = field(default_factory=MotorConfig)
 
+    # Dynamic state
     current: float = 0.0
     angular_velocity: float = 0.0
-
-    def __post_init__(self):
-        if self.resistance <= 0:
-            raise ValueError("Resistance must be positive.")
-
-        if self.inductance <= 0:
-            raise ValueError("Inductance must be positive.")
-
-        if self.inertia <= 0:
-            raise ValueError("Inertia must be positive.")
-
-        if self.torque_constant <= 0 or self.back_emf_constant <= 0:
-            raise ValueError("Motor constants must be positive.")
-
-        if self.friction < 0:
-            raise ValueError("Friction cannot be negative.")
 
     def _derivatives(
         self,
@@ -44,15 +26,15 @@ class Motor:
 
         di_dt = (
             voltage
-            - self.resistance * current
-            - self.back_emf_constant * angular_velocity
-        ) / self.inductance
+            - self.config.resistance * current
+            - self.config.back_emf_constant * angular_velocity
+        ) / self.config.inductance
 
         domega_dt = (
-            self.torque_constant * current
-            - self.friction * angular_velocity
+            self.config.torque_constant * current
+            - self.config.friction * angular_velocity
             - load_torque
-        ) / self.inertia
+        ) / self.config.inertia
 
         return di_dt, domega_dt
 
@@ -71,7 +53,9 @@ class Motor:
             return self.angular_velocity
 
         # Resolve the fast electrical dynamics with small internal steps.
-        electrical_time_constant = self.inductance / self.resistance
+        electrical_time_constant = (
+            self.config.inductance / self.config.resistance
+        )
         max_step = electrical_time_constant / 10.0
 
         steps = max(1, math.ceil(dt / max_step))

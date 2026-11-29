@@ -132,3 +132,71 @@ def test_invalid_wheel_radius():
 def test_invalid_wheel_base():
     with pytest.raises(ValueError):
         RobotConfig(wheel_base=-0.1)
+def test_independent_motor_configurations():
+    from robot_sim.config import MotorConfig
+
+    config = RobotConfig(
+        left_motor=MotorConfig(resistance=2.0),
+        right_motor=MotorConfig(resistance=3.0),
+    )
+
+    robot = Robot(config=config)
+
+    assert robot.left_motor.config.resistance == 2.0
+    assert robot.right_motor.config.resistance == 3.0
+
+
+def test_independent_motor_states():
+    robot = Robot()
+
+    robot.left_motor.update(voltage=5.0, dt=0.01)
+
+    assert robot.left_motor.current != 0.0
+    assert robot.right_motor.current == 0.0
+    assert robot.right_motor.angular_velocity == 0.0
+
+def test_higher_mass_reduces_acceleration():
+    from robot_sim.config import RobotConfig
+
+    light_robot = Robot(
+        config=RobotConfig(mass=1.0)
+    )
+
+    heavy_robot = Robot(
+        config=RobotConfig(mass=5.0)
+    )
+
+    light_robot.update_from_motor_voltages(5.0, 5.0, 0.01)
+    heavy_robot.update_from_motor_voltages(5.0, 5.0, 0.01)
+
+    assert light_robot.left_motor.angular_velocity > (
+        heavy_robot.left_motor.angular_velocity
+    )
+def test_higher_moment_of_inertia_reduces_rotation():
+    from robot_sim.config import RobotConfig
+
+    low_inertia_robot = Robot(
+        config=RobotConfig(moment_of_inertia=0.01)
+    )
+    high_inertia_robot = Robot(
+        config=RobotConfig(moment_of_inertia=0.10)
+    )
+
+    low_inertia_robot.update_from_motor_voltages(3.0, 5.0, 0.01)
+    high_inertia_robot.update_from_motor_voltages(3.0, 5.0, 0.01)
+
+    assert abs(low_inertia_robot.theta) > abs(high_inertia_robot.theta)
+def test_invalid_mass():
+    from robot_sim.config import RobotConfig
+    import pytest
+
+    with pytest.raises(ValueError):
+        RobotConfig(mass=0)
+
+
+def test_invalid_moment_of_inertia():
+    from robot_sim.config import RobotConfig
+    import pytest
+
+    with pytest.raises(ValueError):
+        RobotConfig(moment_of_inertia=0)

@@ -2,7 +2,7 @@
 import pytest
 
 from robot_sim.motor import Motor
-
+from robot_sim.config import MotorConfig
 
 DT = 0.00001  # 10 microseconds
 
@@ -82,14 +82,14 @@ def test_negative_time_is_rejected():
 
 def test_invalid_resistance_is_rejected():
     with pytest.raises(ValueError):
-        Motor(resistance=0.0)
+        MotorConfig(resistance=0.0)
 
 
 def test_invalid_inductance_is_rejected():
     with pytest.raises(ValueError):
-        Motor(inductance=0.0)
+        MotorConfig(inductance=0.0)
 
 
 def test_invalid_inertia_is_rejected():
     with pytest.raises(ValueError):
-        Motor(inertia=0.0)
+        MotorConfig(inertia=0.0)
