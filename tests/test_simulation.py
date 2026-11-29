@@ -3,6 +3,7 @@ import pytest
 
 from robot_sim.simulation import Simulation
 from robot_sim.experiment import Experiment, ExperimentStep
+from robot_sim.controller import PIDController, WheelVelocityController
 
 def test_simulation_rejects_zero_time_step():
     simulation = Simulation()
@@ -86,3 +87,84 @@ def test_experiment_rejects_negative_time_step():
 
     with pytest.raises(ValueError):
         simulation.run_experiment(experiment, dt=-0.01)
+
+def test_velocity_control_advances_simulation():
+    simulation = Simulation()
+
+    controller = WheelVelocityController(
+        left=PIDController(
+            kp=0.5, ki=0.0, kd=0.0,
+            output_min=-12.0, output_max=12.0,
+        ),
+        right=PIDController(
+            kp=0.5, ki=0.0, kd=0.0,
+            output_min=-12.0, output_max=12.0,
+        ),
+    )
+
+    simulation.run_velocity_control(
+        controller=controller,
+        target_left=10.0,
+        target_right=10.0,
+        duration=0.1,
+        dt=0.01,
+    )
+
+    assert simulation.elapsed_time == pytest.approx(0.1)
+    assert len(simulation.trajectory.time) == 11
+    assert simulation.robot.left_motor.angular_velocity > 0
+    assert simulation.robot.right_motor.angular_velocity > 0
+
+
+def test_velocity_control_handles_different_wheel_targets():
+    simulation = Simulation()
+
+    controller = WheelVelocityController(
+        left=PIDController(
+            kp=0.5, ki=0.0, kd=0.0,
+            output_min=-12.0, output_max=12.0,
+        ),
+        right=PIDController(
+            kp=0.5, ki=0.0, kd=0.0,
+            output_min=-12.0, output_max=12.0,
+        ),
+    )
+
+    simulation.run_velocity_control(
+        controller,
+        target_left=10.0,
+        target_right=0.0,
+        duration=0.1,
+        dt=0.01,
+    )
+
+    assert (
+        simulation.robot.left_motor.angular_velocity
+        > simulation.robot.right_motor.angular_velocity
+    )
+
+
+def test_velocity_control_rejects_zero_duration():
+    simulation = Simulation()
+    controller = WheelVelocityController(
+        PIDController(1.0, 0.0, 0.0),
+        PIDController(1.0, 0.0, 0.0),
+    )
+
+    with pytest.raises(ValueError):
+        simulation.run_velocity_control(
+            controller, 10.0, 10.0, duration=0.0
+        )
+
+
+def test_velocity_control_rejects_invalid_time_step():
+    simulation = Simulation()
+    controller = WheelVelocityController(
+        PIDController(1.0, 0.0, 0.0),
+        PIDController(1.0, 0.0, 0.0),
+    )
+
+    with pytest.raises(ValueError):
+        simulation.run_velocity_control(
+            controller, 10.0, 10.0, duration=1.0, dt=0.0
+        )

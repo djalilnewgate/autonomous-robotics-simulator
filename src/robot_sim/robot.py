@@ -76,10 +76,12 @@ class Robot:
         )
 
     def _coupled_derivatives(
-        self,
-        state: tuple[float, ...],
-        voltage_left: float,
-        voltage_right: float,
+    self,
+    state: tuple[float, ...],
+    voltage_left: float,
+    voltage_right: float,
+    load_torque_left: float = 0.0,
+    load_torque_right: float = 0.0,
     ) -> tuple[float, ...]:
         """Calculate derivatives of the complete coupled system.
 
@@ -114,12 +116,14 @@ class Robot:
         torque_left = (
             left.torque_constant * i_left
             - left.friction * w_left
-        )
+            - load_torque_left
+   )
 
         torque_right = (
             right.torque_constant * i_right
             - right.friction * w_right
-        )
+            - load_torque_right
+   )
 
         # Solve the coupled mechanical equations.
         alpha_left = (
@@ -162,10 +166,12 @@ class Robot:
         )
 
     def update_from_motor_voltages(
-        self,
-        voltage_left: float,
-        voltage_right: float,
-        dt: float
+    self,
+    voltage_left: float,
+    voltage_right: float,
+    dt: float,
+    load_torque_left: float = 0.0,
+    load_torque_right: float = 0.0,
     ) -> None:
         """Advance the coupled motor and chassis system using RK4."""
 
@@ -210,25 +216,31 @@ class Robot:
 
         for _ in range(steps):
             k1 = self._coupled_derivatives(
-                state, voltage_left, voltage_right
+                state, voltage_left, voltage_right, load_torque_left, load_torque_right
             )
 
             k2 = self._coupled_derivatives(
                 add_scaled(state, k1, h / 2),
                 voltage_left,
                 voltage_right,
+                load_torque_left,
+                load_torque_right,
             )
 
             k3 = self._coupled_derivatives(
                 add_scaled(state, k2, h / 2),
                 voltage_left,
                 voltage_right,
+                load_torque_left,
+                load_torque_right,
             )
 
             k4 = self._coupled_derivatives(
                 add_scaled(state, k3, h),
                 voltage_left,
                 voltage_right,
+                load_torque_left,
+                load_torque_right,
             )
 
             state = tuple(
