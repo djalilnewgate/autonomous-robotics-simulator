@@ -1,6 +1,7 @@
 
 from dataclasses import dataclass, field
 from copy import deepcopy
+from collections.abc import Iterable
 import math
 
 from robot_sim.robot import Robot
@@ -16,7 +17,7 @@ from robot_sim.navigation import (
     calculate_distance,
     calculate_heading_error,
 )
-from robot_sim.metrics import WaypointResult
+from robot_sim.metrics import NavigationResult, WaypointResult
 @dataclass
 class Simulation:
     robot: Robot = field(default_factory=Robot)
@@ -264,6 +265,41 @@ class Simulation:
             heading_error,
             path_length,
         )
+
+    def run_waypoints(
+        self,
+        navigation_controller: WaypointController,
+        velocity_controller: WheelVelocityController,
+        waypoints: Iterable[tuple[float, float]],
+        max_duration_per_waypoint: float = 20.0,
+        dt: float = 0.01,
+    ) -> NavigationResult:
+        """Navigate through waypoints and aggregate each segment's metrics.
+
+        Navigation stops at the first waypoint timeout, and the failed segment
+        is included in the returned result.
+        """
+
+        waypoint_list = list(waypoints)
+        if not waypoint_list:
+            raise ValueError("waypoints must not be empty.")
+
+        results = []
+        for target_x, target_y in waypoint_list:
+            # Keep controller state across segments, as in the waypoint demo.
+            result = self.run_waypoint_with_result(
+                navigation_controller,
+                velocity_controller,
+                target_x,
+                target_y,
+                max_duration=max_duration_per_waypoint,
+                dt=dt,
+            )
+            results.append(result)
+            if not result.reached:
+                break
+
+        return NavigationResult(tuple(results))
 
     def run_position_control(
         self,

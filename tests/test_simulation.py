@@ -587,3 +587,147 @@ def test_run_waypoint_with_result_zero_path_length_is_float():
     )
 
     assert isinstance(result.path_length, float)
+
+
+def test_run_waypoints_aggregates_full_navigation_run():
+    simulation, navigation_controller, velocity_controller = (
+        make_waypoint_simulation()
+    )
+    waypoints = [(0.5, 0.0), (0.5, 0.5), (0.0, 0.5)]
+
+    result = simulation.run_waypoints(
+        navigation_controller,
+        velocity_controller,
+        waypoints,
+        dt=0.02,
+    )
+
+    assert len(result.segments) == 3
+    assert result.all_reached is True
+    assert result.waypoints_reached == 3
+    assert result.total_time == pytest.approx(
+        simulation.elapsed_time,
+        abs=1e-9,
+    )
+    assert [
+        (segment.target_x, segment.target_y)
+        for segment in result.segments
+    ] == waypoints
+
+
+def test_run_waypoints_matches_sequential_segment_runs():
+    batch_simulation, batch_navigation, batch_velocity = (
+        make_waypoint_simulation()
+    )
+    sequential_simulation, sequential_navigation, sequential_velocity = (
+        make_waypoint_simulation()
+    )
+    waypoints = [(0.5, 0.0), (0.5, 0.5), (0.0, 0.5)]
+
+    batch_result = batch_simulation.run_waypoints(
+        batch_navigation,
+        batch_velocity,
+        waypoints,
+        dt=0.02,
+    )
+    sequential_results = [
+        sequential_simulation.run_waypoint_with_result(
+            sequential_navigation,
+            sequential_velocity,
+            target_x,
+            target_y,
+            dt=0.02,
+        )
+        for target_x, target_y in waypoints
+    ]
+
+    assert batch_simulation.robot.x == pytest.approx(
+        sequential_simulation.robot.x,
+        abs=1e-12,
+    )
+    assert batch_simulation.robot.y == pytest.approx(
+        sequential_simulation.robot.y,
+        abs=1e-12,
+    )
+    assert batch_simulation.robot.theta == pytest.approx(
+        sequential_simulation.robot.theta,
+        abs=1e-12,
+    )
+    assert batch_simulation.elapsed_time == pytest.approx(
+        sequential_simulation.elapsed_time,
+        abs=1e-12,
+    )
+    assert [segment.travel_time for segment in batch_result.segments] == pytest.approx(
+        [segment.travel_time for segment in sequential_results],
+        abs=1e-12,
+    )
+    assert [segment.path_length for segment in batch_result.segments] == pytest.approx(
+        [segment.path_length for segment in sequential_results],
+        abs=1e-12,
+    )
+
+
+def test_run_waypoints_stops_after_first_timeout():
+    simulation, navigation_controller, velocity_controller = (
+        make_waypoint_simulation()
+    )
+
+    result = simulation.run_waypoints(
+        navigation_controller,
+        velocity_controller,
+        [(0.5, 0.0), (0.5, 0.5)],
+        max_duration_per_waypoint=0.5,
+        dt=0.02,
+    )
+
+    assert len(result.segments) == 1
+    assert result.all_reached is False
+    assert result.waypoints_reached == 0
+    assert abs(simulation.elapsed_time - 0.5) <= 0.02
+
+
+@pytest.mark.parametrize("waypoints", [[], iter(())])
+def test_run_waypoints_rejects_empty_iterable(waypoints):
+    simulation, navigation_controller, velocity_controller = (
+        make_waypoint_simulation()
+    )
+
+    with pytest.raises(ValueError, match="empty"):
+        simulation.run_waypoints(
+            navigation_controller,
+            velocity_controller,
+            waypoints,
+            dt=0.02,
+        )
+
+
+@pytest.mark.parametrize("max_duration", [0.0, -1.0])
+def test_run_waypoints_rejects_invalid_max_duration(max_duration):
+    simulation, navigation_controller, velocity_controller = (
+        make_waypoint_simulation()
+    )
+
+    with pytest.raises(ValueError):
+        simulation.run_waypoints(
+            navigation_controller,
+            velocity_controller,
+            [(0.5, 0.0)],
+            max_duration_per_waypoint=max_duration,
+            dt=0.02,
+        )
+
+
+def test_run_waypoints_accepts_generator():
+    simulation, navigation_controller, velocity_controller = (
+        make_waypoint_simulation()
+    )
+    waypoints = ((x, y) for x, y in [(0.5, 0.0), (0.5, 0.5)])
+
+    result = simulation.run_waypoints(
+        navigation_controller,
+        velocity_controller,
+        waypoints,
+        dt=0.02,
+    )
+
+    assert len(result.segments) == 2
