@@ -204,13 +204,19 @@ class Simulation:
         target_y: float,
         max_duration: float = 20.0,
         dt: float = 0.01,
+        settle_time: float = 0.0,
     ) -> WaypointResult:
         """Run waypoint navigation and report segment performance metrics.
 
         The result records travel time, final position and heading errors, and
         integrated path length for this segment. The existing ``run_waypoint``
-        method and its behavior are unchanged.
+        method and its behavior are unchanged. If reached, the robot can be
+        settled using zero wheel velocity; travel time excludes settling, while
+        pose-based metrics include the end of the settle phase.
         """
+
+        if not math.isfinite(settle_time) or settle_time < 0:
+            raise ValueError("settle_time must be finite and non-negative.")
 
         start_x, start_y = self.robot.x, self.robot.y
         start_time = self.elapsed_time
@@ -225,7 +231,17 @@ class Simulation:
             dt=dt,
         )
 
-        travel_time = self.elapsed_time - start_time
+        arrival_time = self.elapsed_time
+        if reached and settle_time > 0:
+            self.run_velocity_control(
+                velocity_controller,
+                0.0,
+                0.0,
+                settle_time,
+                dt,
+            )
+
+        travel_time = arrival_time - start_time
         position_error = calculate_distance(
             self.robot.x,
             self.robot.y,
@@ -273,11 +289,15 @@ class Simulation:
         waypoints: Iterable[tuple[float, float]],
         max_duration_per_waypoint: float = 20.0,
         dt: float = 0.01,
+        reset_controllers: bool = False,
+        settle_time: float = 0.0,
     ) -> NavigationResult:
         """Navigate through waypoints and aggregate each segment's metrics.
 
         Navigation stops at the first waypoint timeout, and the failed segment
-        is included in the returned result.
+        is included in the returned result. When requested, the velocity
+        controller is reset before each segment. Reached segments can be
+        settled with zero wheel velocity; their travel time excludes settling.
         """
 
         waypoint_list = list(waypoints)
@@ -286,7 +306,10 @@ class Simulation:
 
         results = []
         for target_x, target_y in waypoint_list:
-            # Keep controller state across segments, as in the waypoint demo.
+            # Preserve controller state by default, as in the waypoint demo.
+            if reset_controllers:
+                velocity_controller.reset()
+
             result = self.run_waypoint_with_result(
                 navigation_controller,
                 velocity_controller,
@@ -294,6 +317,7 @@ class Simulation:
                 target_y,
                 max_duration=max_duration_per_waypoint,
                 dt=dt,
+                settle_time=settle_time,
             )
             results.append(result)
             if not result.reached:

@@ -731,3 +731,201 @@ def test_run_waypoints_accepts_generator():
     )
 
     assert len(result.segments) == 2
+
+
+def test_run_waypoint_with_result_zero_settle_matches_default():
+    first_simulation, first_navigation, first_velocity = (
+        make_waypoint_simulation()
+    )
+    second_simulation, second_navigation, second_velocity = (
+        make_waypoint_simulation()
+    )
+
+    default_result = first_simulation.run_waypoint_with_result(
+        first_navigation,
+        first_velocity,
+        0.5,
+        0.0,
+        dt=0.02,
+    )
+    zero_settle_result = second_simulation.run_waypoint_with_result(
+        second_navigation,
+        second_velocity,
+        0.5,
+        0.0,
+        dt=0.02,
+        settle_time=0.0,
+    )
+
+    assert second_simulation.robot.x == pytest.approx(
+        first_simulation.robot.x,
+        abs=1e-12,
+    )
+    assert second_simulation.robot.y == pytest.approx(
+        first_simulation.robot.y,
+        abs=1e-12,
+    )
+    assert second_simulation.robot.theta == pytest.approx(
+        first_simulation.robot.theta,
+        abs=1e-12,
+    )
+    assert second_simulation.elapsed_time == pytest.approx(
+        first_simulation.elapsed_time,
+        abs=1e-12,
+    )
+    assert zero_settle_result.travel_time == pytest.approx(
+        default_result.travel_time,
+        abs=1e-12,
+    )
+    assert zero_settle_result.position_error == pytest.approx(
+        default_result.position_error,
+        abs=1e-12,
+    )
+    assert zero_settle_result.heading_error == pytest.approx(
+        default_result.heading_error,
+        abs=1e-12,
+    )
+    assert zero_settle_result.path_length == pytest.approx(
+        default_result.path_length,
+        abs=1e-12,
+    )
+
+
+def test_run_waypoint_with_result_settles_after_arrival():
+    settled_simulation, settled_navigation, settled_velocity = (
+        make_waypoint_simulation()
+    )
+    moving_simulation, moving_navigation, moving_velocity = (
+        make_waypoint_simulation()
+    )
+
+    settled_result = settled_simulation.run_waypoint_with_result(
+        settled_navigation,
+        settled_velocity,
+        0.5,
+        0.0,
+        dt=0.02,
+        settle_time=0.5,
+    )
+    moving_result = moving_simulation.run_waypoint_with_result(
+        moving_navigation,
+        moving_velocity,
+        0.5,
+        0.0,
+        dt=0.02,
+        settle_time=0.0,
+    )
+
+    assert settled_result.travel_time == pytest.approx(
+        moving_result.travel_time,
+        abs=1e-9,
+    )
+    assert settled_simulation.elapsed_time == pytest.approx(
+        settled_result.travel_time + 0.5,
+        abs=1e-9,
+    )
+    assert settled_result.path_length > moving_result.path_length
+    assert (
+        settled_result.path_length - moving_result.path_length
+        == pytest.approx(0.037, abs=0.01)
+    )
+    assert settled_result.position_error == pytest.approx(0.012, abs=0.005)
+    assert settled_result.position_error < moving_result.position_error
+
+
+def test_run_waypoint_with_result_does_not_settle_after_timeout():
+    simulation, navigation_controller, velocity_controller = (
+        make_waypoint_simulation()
+    )
+
+    result = simulation.run_waypoint_with_result(
+        navigation_controller,
+        velocity_controller,
+        0.5,
+        0.0,
+        max_duration=0.5,
+        dt=0.02,
+        settle_time=0.5,
+    )
+
+    assert result.reached is False
+    assert abs(simulation.elapsed_time - 0.5) <= 0.02
+
+
+@pytest.mark.parametrize("settle_time", [-1.0, float("nan"), float("inf")])
+def test_run_waypoint_with_result_rejects_invalid_settle_time(settle_time):
+    simulation, navigation_controller, velocity_controller = (
+        make_waypoint_simulation()
+    )
+
+    with pytest.raises(ValueError, match="settle_time"):
+        simulation.run_waypoint_with_result(
+            navigation_controller,
+            velocity_controller,
+            0.5,
+            0.0,
+            dt=0.02,
+            settle_time=settle_time,
+        )
+
+
+def test_run_waypoints_optionally_resets_controller_per_segment():
+    reset_simulation, reset_navigation, reset_velocity = (
+        make_waypoint_simulation()
+    )
+    preserve_simulation, preserve_navigation, preserve_velocity = (
+        make_waypoint_simulation()
+    )
+    reset_count = [0]
+    original_reset = reset_velocity.reset
+
+    def count_reset():
+        reset_count[0] += 1
+        original_reset()
+
+    reset_velocity.reset = count_reset
+    reset_simulation.run_waypoints(
+        reset_navigation,
+        reset_velocity,
+        [(0.5, 0.0), (0.5, 0.5)],
+        dt=0.02,
+        reset_controllers=True,
+    )
+    assert reset_count[0] == 2
+
+    preserve_count = [0]
+    original_preserve_reset = preserve_velocity.reset
+
+    def count_preserve_reset():
+        preserve_count[0] += 1
+        original_preserve_reset()
+
+    preserve_velocity.reset = count_preserve_reset
+    preserve_simulation.run_waypoints(
+        preserve_navigation,
+        preserve_velocity,
+        [(0.5, 0.0), (0.5, 0.5)],
+        dt=0.02,
+        reset_controllers=False,
+    )
+    assert preserve_count[0] == 0
+
+
+def test_run_waypoints_settles_after_each_reached_segment():
+    simulation, navigation_controller, velocity_controller = (
+        make_waypoint_simulation()
+    )
+
+    result = simulation.run_waypoints(
+        navigation_controller,
+        velocity_controller,
+        [(0.5, 0.0), (0.5, 0.5)],
+        dt=0.02,
+        settle_time=0.3,
+    )
+
+    assert result.all_reached is True
+    assert simulation.elapsed_time == pytest.approx(
+        result.total_time + 2 * 0.3,
+        abs=1e-9,
+    )
