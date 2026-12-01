@@ -134,22 +134,22 @@ class Robot:
         translation = mass * radius**2 / 4
         rotation = inertia * radius**2 / wheel_base**2
 
-        a_left = left.inertia + translation + rotation
-        a_right = right.inertia + translation + rotation
+        a_left = left.output_inertia + translation + rotation
+        a_right = right.output_inertia + translation + rotation
         coupling = translation - rotation
 
         determinant = a_left * a_right - coupling**2
 
         # Electromagnetic torque minus motor friction.
         torque_left = (
-            left.torque_constant * i_left
-            - left.friction * w_left
+            left.output_torque_constant * i_left
+            - left.output_friction * w_left
             - load_torque_left
         )
 
         torque_right = (
-            right.torque_constant * i_right
-            - right.friction * w_right
+            right.output_torque_constant * i_right
+            - right.output_friction * w_right
             - load_torque_right
         )
 
@@ -166,13 +166,13 @@ class Robot:
         di_left = (
             voltage_left
             - left.resistance * i_left
-            - left.back_emf_constant * w_left
+            - left.output_back_emf_constant * w_left
         ) / left.inductance
 
         di_right = (
             voltage_right
             - right.resistance * i_right
-            - right.back_emf_constant * w_right
+            - right.output_back_emf_constant * w_right
         ) / right.inductance
 
         # Differential-drive chassis velocities.

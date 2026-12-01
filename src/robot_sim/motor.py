@@ -28,14 +28,14 @@ class Motor:
         di_dt = (
             voltage
             - self.config.resistance * current
-            - self.config.back_emf_constant * angular_velocity
+            - self.config.output_back_emf_constant * angular_velocity
         ) / self.config.inductance
 
         domega_dt = (
-            self.config.torque_constant * current
-            - self.config.friction * angular_velocity
+            self.config.output_torque_constant * current
+            - self.config.output_friction * angular_velocity
             - load_torque
-        ) / self.config.inertia
+        ) / self.config.output_inertia
 
         return di_dt, domega_dt
 

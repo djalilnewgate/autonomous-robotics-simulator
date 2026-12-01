@@ -269,3 +269,61 @@ def test_right_encoder_measures_wheel_position():
     assert robot.right_encoder_position == pytest.approx(
         math.radians(20.4)
     )
+
+
+def test_geared_robot_no_load_cruise():
+    from robot_sim.config import MotorConfig
+
+    motor_config = MotorConfig(gear_ratio=10.0, friction=0.0)
+    robot = Robot(
+        config=RobotConfig(
+            left_motor=motor_config,
+            right_motor=motor_config,
+        )
+    )
+    robot.left_motor.angular_velocity = 60.0
+    robot.right_motor.angular_velocity = 60.0
+    robot.left_motor.current = 0.0
+    robot.right_motor.current = 0.0
+
+    robot.update_from_motor_voltages(12.0, 12.0, 0.01)
+
+    assert robot.left_motor.angular_velocity == pytest.approx(
+        60.0,
+        abs=1e-6,
+    )
+    assert robot.right_motor.angular_velocity == pytest.approx(
+        60.0,
+        abs=1e-6,
+    )
+    assert robot.theta == pytest.approx(0.0, abs=1e-9)
+    assert robot.x == pytest.approx(0.05 * 60.0 * 0.01, rel=1e-4)
+
+
+def test_gearing_increases_early_wheel_acceleration():
+    from robot_sim.config import MotorConfig
+
+    direct_robot = Robot(
+        config=RobotConfig(
+            left_motor=MotorConfig(gear_ratio=1.0),
+            right_motor=MotorConfig(gear_ratio=1.0),
+        )
+    )
+    geared_robot = Robot(
+        config=RobotConfig(
+            left_motor=MotorConfig(gear_ratio=10.0),
+            right_motor=MotorConfig(gear_ratio=10.0),
+        )
+    )
+
+    for _ in range(10):
+        direct_robot.update_from_motor_voltages(12.0, 12.0, 0.01)
+        geared_robot.update_from_motor_voltages(12.0, 12.0, 0.01)
+
+    geared_speed = geared_robot.left_motor.angular_velocity
+    direct_speed = direct_robot.left_motor.angular_velocity
+
+    assert geared_speed > direct_speed
+    assert geared_speed == pytest.approx(8.5, rel=0.05)
+    assert direct_speed == pytest.approx(4.6, rel=0.05)
+    assert geared_speed < 12.0 / (10.0 * 0.02)

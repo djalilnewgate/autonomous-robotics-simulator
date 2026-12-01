@@ -1,10 +1,14 @@
 
 from dataclasses import dataclass, field
+import math
 
 
 @dataclass
 class MotorConfig:
-    """Physical configuration of a brushed DC motor."""
+    """Physical configuration of a brushed DC motor.
+
+    Existing motor fields describe raw rotor values.
+    """
 
     resistance: float = 2.0
     inductance: float = 0.0005
@@ -12,6 +16,8 @@ class MotorConfig:
     back_emf_constant: float = 0.02
     inertia: float = 0.0001
     friction: float = 0.0001
+    gear_ratio: float = 1.0
+    gear_efficiency: float = 1.0
 
     def __post_init__(self):
         if self.resistance <= 0:
@@ -28,6 +34,43 @@ class MotorConfig:
 
         if self.friction < 0:
             raise ValueError("Friction cannot be negative.")
+
+        if not math.isfinite(self.gear_ratio) or self.gear_ratio <= 0:
+            raise ValueError("The gear ratio must be finite and positive.")
+
+        if (
+            not math.isfinite(self.gear_efficiency)
+            or not 0 < self.gear_efficiency <= 1
+        ):
+            raise ValueError(
+                "The gear efficiency must be finite and in (0, 1]."
+            )
+
+    @property
+    def output_torque_constant(self) -> float:
+        """Wheel-shaft torque constant, in N m/A."""
+
+        return (
+            self.gear_efficiency * self.gear_ratio * self.torque_constant
+        )
+
+    @property
+    def output_back_emf_constant(self) -> float:
+        """Wheel-shaft back-EMF constant, in V/(rad/s)."""
+
+        return self.gear_ratio * self.back_emf_constant
+
+    @property
+    def output_inertia(self) -> float:
+        """Wheel-shaft reflected inertia, in kg m^2."""
+
+        return self.gear_ratio**2 * self.inertia
+
+    @property
+    def output_friction(self) -> float:
+        """Wheel-shaft reflected viscous friction, in N m/(rad/s)."""
+
+        return self.gear_ratio**2 * self.friction
 
 
 @dataclass
