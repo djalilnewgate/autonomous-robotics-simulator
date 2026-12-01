@@ -9,7 +9,7 @@ from robot_sim.controller import (
     WheelVelocityController,
     WheelPositionController,
 )
-
+from robot_sim.kinematics import DifferentialDriveKinematics
 @dataclass
 class Simulation:
     robot: Robot = field(default_factory=Robot)
@@ -91,7 +91,33 @@ class Simulation:
             )
 
             elapsed += step_dt
+    def run_chassis_velocity_control(
+        self,
+        controller: WheelVelocityController,
+        linear_velocity: float,
+        angular_velocity: float,
+        duration: float,
+        dt: float = 0.01,
+    ) -> None:
+        """Control chassis linear and angular velocity using wheel PID."""
 
+        kinematics = DifferentialDriveKinematics(
+            wheel_radius=self.robot.config.wheel_radius,
+            wheel_base=self.robot.config.wheel_base,
+        )
+
+        target_left, target_right = kinematics.inverse_kinematics(
+            linear_velocity,
+            angular_velocity,
+        )
+
+        self.run_velocity_control(
+            controller=controller,
+            target_left=target_left,
+            target_right=target_right,
+            duration=duration,
+            dt=dt,
+        )
     def run_position_control(
         self,
         controller: WheelPositionController,

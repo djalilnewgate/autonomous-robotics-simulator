@@ -301,3 +301,67 @@ def test_encoder_feedback_uses_quantized_measurements():
     assert simulation.robot.left_encoder_position == pytest.approx(
         simulation.robot.left_encoder.measure_angle(0.123)
     )
+def test_chassis_velocity_control_drives_straight():
+    simulation = Simulation()
+
+    controller = WheelVelocityController(
+        left=PIDController(0.5, 0.0, 0.0, -12.0, 12.0),
+        right=PIDController(0.5, 0.0, 0.0, -12.0, 12.0),
+    )
+
+    simulation.run_chassis_velocity_control(
+        controller,
+        linear_velocity=0.5,
+        angular_velocity=0.0,
+        duration=0.1,
+    )
+
+    left = simulation.robot.left_motor.angular_velocity
+    right = simulation.robot.right_motor.angular_velocity
+
+    assert left > 0
+    assert right > 0
+    assert left == pytest.approx(right, abs=1e-6)
+
+
+def test_chassis_velocity_control_turns():
+    simulation = Simulation()
+
+    controller = WheelVelocityController(
+        left=PIDController(0.5, 0.0, 0.0, -12.0, 12.0),
+        right=PIDController(0.5, 0.0, 0.0, -12.0, 12.0),
+    )
+
+    simulation.run_chassis_velocity_control(
+        controller,
+        linear_velocity=0.5,
+        angular_velocity=1.0,
+        duration=0.1,
+    )
+
+    left = simulation.robot.left_motor.angular_velocity
+    right = simulation.robot.right_motor.angular_velocity
+
+    assert right > left
+
+
+def test_chassis_velocity_control_rotates_in_place():
+    simulation = Simulation()
+
+    controller = WheelVelocityController(
+        left=PIDController(0.5, 0.0, 0.0, -12.0, 12.0),
+        right=PIDController(0.5, 0.0, 0.0, -12.0, 12.0),
+    )
+
+    simulation.run_chassis_velocity_control(
+        controller,
+        linear_velocity=0.0,
+        angular_velocity=1.0,
+        duration=0.1,
+    )
+
+    left = simulation.robot.left_motor.angular_velocity
+    right = simulation.robot.right_motor.angular_velocity
+
+    assert left < 0
+    assert right > 0
