@@ -1,5 +1,6 @@
 
 import pytest
+import math
 
 from robot_sim.simulation import Simulation
 from robot_sim.experiment import Experiment, ExperimentStep
@@ -8,6 +9,8 @@ from robot_sim.controller import (
     WheelVelocityController,
     WheelPositionController,
 )
+from robot_sim.navigation import WaypointController
+from robot_sim.metrics import WaypointResult
 
 def test_simulation_rejects_zero_time_step():
     simulation = Simulation()
@@ -365,3 +368,222 @@ def test_chassis_velocity_control_rotates_in_place():
 
     assert left < 0
     assert right > 0
+
+
+def make_waypoint_simulation():
+    simulation = Simulation()
+    navigation_controller = WaypointController(
+        linear_gain=1.0,
+        angular_gain=2.0,
+        max_linear_speed=0.3,
+        max_angular_speed=2.0,
+    )
+    velocity_controller = WheelVelocityController(
+        left=PIDController(0.5, 0.0, 0.0, -12.0, 12.0),
+        right=PIDController(0.5, 0.0, 0.0, -12.0, 12.0),
+    )
+    return simulation, navigation_controller, velocity_controller
+
+
+def test_run_waypoint_with_result_reports_segment_metrics():
+    simulation, navigation_controller, velocity_controller = (
+        make_waypoint_simulation()
+    )
+
+    result = simulation.run_waypoint_with_result(
+        navigation_controller,
+        velocity_controller,
+        0.5,
+        0.0,
+        dt=0.02,
+    )
+
+    assert isinstance(result, WaypointResult)
+    assert result.reached is True
+    assert result.position_error <= navigation_controller.distance_tolerance
+    assert result.travel_time == pytest.approx(simulation.elapsed_time, abs=1e-9)
+    assert 0.45 <= result.path_length <= 0.6
+    assert abs(result.heading_error) < math.radians(10)
+
+
+def test_run_waypoint_with_result_measures_each_consecutive_segment():
+    simulation, navigation_controller, velocity_controller = (
+        make_waypoint_simulation()
+    )
+
+    simulation.run_waypoint_with_result(
+        navigation_controller,
+        velocity_controller,
+        0.5,
+        0.0,
+        dt=0.02,
+    )
+    start_time = simulation.elapsed_time
+
+    second_result = simulation.run_waypoint_with_result(
+        navigation_controller,
+        velocity_controller,
+        0.5,
+        0.5,
+        dt=0.02,
+    )
+
+    assert second_result.travel_time == pytest.approx(
+        simulation.elapsed_time - start_time,
+        abs=1e-9,
+    )
+    assert 0.4 <= second_result.path_length <= 0.6
+    assert abs(second_result.heading_error) < math.radians(15)
+
+
+def test_run_waypoint_with_result_reports_timeout_metrics():
+    simulation, navigation_controller, velocity_controller = (
+        make_waypoint_simulation()
+    )
+
+    result = simulation.run_waypoint_with_result(
+        navigation_controller,
+        velocity_controller,
+        0.5,
+        0.0,
+        max_duration=0.5,
+        dt=0.02,
+    )
+
+    assert result.reached is False
+    assert abs(result.travel_time - 0.5) <= 0.02
+    assert result.position_error > navigation_controller.distance_tolerance
+
+
+def test_run_waypoint_with_result_handles_target_at_start_pose():
+    simulation, navigation_controller, velocity_controller = (
+        make_waypoint_simulation()
+    )
+
+    result = simulation.run_waypoint_with_result(
+        navigation_controller,
+        velocity_controller,
+        simulation.robot.x,
+        simulation.robot.y,
+        dt=0.02,
+    )
+
+    assert result.reached is True
+    assert result.travel_time == 0.0
+    assert result.path_length == 0.0
+    assert result.position_error == 0.0
+    assert result.heading_error == 0.0
+
+
+def test_run_waypoint_with_result_matches_run_waypoint_motion():
+    plain_simulation, plain_navigation, plain_velocity = (
+        make_waypoint_simulation()
+    )
+    result_simulation, result_navigation, result_velocity = (
+        make_waypoint_simulation()
+    )
+
+    reached = plain_simulation.run_waypoint(
+        plain_navigation,
+        plain_velocity,
+        0.5,
+        0.0,
+        dt=0.02,
+    )
+    result = result_simulation.run_waypoint_with_result(
+        result_navigation,
+        result_velocity,
+        0.5,
+        0.0,
+        dt=0.02,
+    )
+
+    assert plain_simulation.robot.x == pytest.approx(
+        result_simulation.robot.x, abs=1e-12
+    )
+    assert plain_simulation.robot.y == pytest.approx(
+        result_simulation.robot.y, abs=1e-12
+    )
+    assert plain_simulation.robot.theta == pytest.approx(
+        result_simulation.robot.theta, abs=1e-12
+    )
+    assert plain_simulation.elapsed_time == pytest.approx(
+        result_simulation.elapsed_time, abs=1e-12
+    )
+    assert reached is result.reached
+
+
+@pytest.mark.parametrize("max_duration", [0.0, -1.0])
+def test_run_waypoint_with_result_rejects_invalid_max_duration(max_duration):
+    simulation, navigation_controller, velocity_controller = (
+        make_waypoint_simulation()
+    )
+
+    with pytest.raises(ValueError):
+        simulation.run_waypoint_with_result(
+            navigation_controller,
+            velocity_controller,
+            0.5,
+            0.0,
+            max_duration=max_duration,
+            dt=0.02,
+        )
+
+
+def test_run_waypoint_with_result_left_turn_heading_error_sign():
+    simulation, navigation_controller, velocity_controller = (
+        make_waypoint_simulation()
+    )
+
+    result = simulation.run_waypoint_with_result(
+        navigation_controller,
+        velocity_controller,
+        0.0,
+        0.5,
+        max_duration=0.1,
+        dt=0.02,
+    )
+
+    assert result.reached is False
+    assert result.heading_error < 0
+    assert result.heading_error == pytest.approx(
+        simulation.robot.theta - math.pi / 2,
+        abs=1e-9,
+    )
+
+
+def test_run_waypoint_with_result_right_turn_heading_error_sign():
+    simulation, navigation_controller, velocity_controller = (
+        make_waypoint_simulation()
+    )
+
+    result = simulation.run_waypoint_with_result(
+        navigation_controller,
+        velocity_controller,
+        0.0,
+        -0.5,
+        max_duration=0.1,
+        dt=0.02,
+    )
+
+    assert result.heading_error > 0
+    assert result.heading_error == pytest.approx(
+        simulation.robot.theta + math.pi / 2,
+        abs=1e-9,
+    )
+
+
+def test_run_waypoint_with_result_zero_path_length_is_float():
+    simulation, navigation_controller, velocity_controller = (
+        make_waypoint_simulation()
+    )
+
+    result = simulation.run_waypoint_with_result(
+        navigation_controller,
+        velocity_controller,
+        simulation.robot.x,
+        simulation.robot.y,
+        dt=0.02,
+    )
+
+    assert isinstance(result.path_length, float)

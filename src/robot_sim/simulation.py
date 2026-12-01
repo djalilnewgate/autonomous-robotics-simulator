@@ -1,6 +1,7 @@
 
 from dataclasses import dataclass, field
 from copy import deepcopy
+import math
 
 from robot_sim.robot import Robot
 from robot_sim.trajectory import Trajectory
@@ -13,7 +14,9 @@ from robot_sim.kinematics import DifferentialDriveKinematics
 from robot_sim.navigation import (
     WaypointController,
     calculate_distance,
+    calculate_heading_error,
 )
+from robot_sim.metrics import WaypointResult
 @dataclass
 class Simulation:
     robot: Robot = field(default_factory=Robot)
@@ -191,6 +194,77 @@ class Simulation:
             )
             <= navigation_controller.distance_tolerance
         )
+
+    def run_waypoint_with_result(
+        self,
+        navigation_controller: WaypointController,
+        velocity_controller: WheelVelocityController,
+        target_x: float,
+        target_y: float,
+        max_duration: float = 20.0,
+        dt: float = 0.01,
+    ) -> WaypointResult:
+        """Run waypoint navigation and report segment performance metrics.
+
+        The result records travel time, final position and heading errors, and
+        integrated path length for this segment. The existing ``run_waypoint``
+        method and its behavior are unchanged.
+        """
+
+        start_x, start_y = self.robot.x, self.robot.y
+        start_time = self.elapsed_time
+        start_index = len(self.trajectory.x) - 1
+
+        reached = self.run_waypoint(
+            navigation_controller=navigation_controller,
+            velocity_controller=velocity_controller,
+            target_x=target_x,
+            target_y=target_y,
+            max_duration=max_duration,
+            dt=dt,
+        )
+
+        travel_time = self.elapsed_time - start_time
+        position_error = calculate_distance(
+            self.robot.x,
+            self.robot.y,
+            target_x,
+            target_y,
+        )
+
+        path_length = sum((
+            math.hypot(x_next - x_prev, y_next - y_prev)
+            for x_prev, y_prev, x_next, y_next in zip(
+                self.trajectory.x[start_index:-1],
+                self.trajectory.y[start_index:-1],
+                self.trajectory.x[start_index + 1 :],
+                self.trajectory.y[start_index + 1 :],
+            )
+        ), 0.0)
+
+        if math.hypot(target_x - start_x, target_y - start_y) == 0:
+            heading_error = 0.0
+        else:
+            # calculate_heading_error is bearing minus heading; negate it to
+            # report final heading minus the segment bearing.
+            heading_error = -calculate_heading_error(
+                self.robot.theta,
+                target_x,
+                target_y,
+                start_x,
+                start_y,
+            )
+
+        return WaypointResult(
+            target_x,
+            target_y,
+            reached,
+            travel_time,
+            position_error,
+            heading_error,
+            path_length,
+        )
+
     def run_position_control(
         self,
         controller: WheelPositionController,
