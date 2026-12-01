@@ -1,4 +1,6 @@
 
+import math
+
 import matplotlib.pyplot as plt
 
 from robot_sim.simulation import Simulation
@@ -26,25 +28,36 @@ waypoints = [
     (0.0, 0.5),
 ]
 
-for index, (target_x, target_y) in enumerate(waypoints, start=1):
-    reached = simulation.run_waypoint(
-        navigation_controller=navigation_controller,
-        velocity_controller=velocity_controller,
-        target_x=target_x,
-        target_y=target_y,
-        max_duration=15.0,
-        dt=0.02,
-    )
+result = simulation.run_waypoints(
+    navigation_controller,
+    velocity_controller,
+    waypoints,
+    max_duration_per_waypoint=15.0,
+    dt=0.02,
+)
 
+print(
+    f"{'WP':>2}  {'Target (x, y) m':>18}  {'Status':<8}  "
+    f"{'Time (s)':>9}  {'Pos err (m)':>12}  "
+    f"{'Heading (deg)':>14}  {'Path (m)':>9}"
+)
+print("-" * 96)
+
+for index, segment in enumerate(result.segments, start=1):
+    status = "Reached" if segment.reached else "Timeout"
     print(
-        f"Waypoint {index}: "
-        f"({target_x:.2f}, {target_y:.2f}) - "
-        f"{'Reached' if reached else 'Timeout'}"
+        f"{index:2d}  ({segment.target_x:6.2f}, {segment.target_y:6.2f})  "
+        f"{status:<8}  {segment.travel_time:9.2f}  "
+        f"{segment.position_error:12.3f}  "
+        f"{math.degrees(segment.heading_error):14.2f}  "
+        f"{segment.path_length:9.3f}"
     )
 
 trajectory = simulation.trajectory
 
-print(f"\nSimulation duration: {simulation.elapsed_time:.2f} s")
+print(f"\nTotal time: {result.total_time:.2f} s")
+print(f"Total path length: {result.total_path_length:.3f} m")
+print(f"Waypoints reached: {result.waypoints_reached}/{len(waypoints)}")
 print(
     f"Final position: "
     f"({simulation.robot.x:.3f}, {simulation.robot.y:.3f}) m"
