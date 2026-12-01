@@ -55,3 +55,45 @@ class WaypointResult:
             raise ValueError(
                 "heading_error must be finite and within [-pi, pi]."
             )
+
+
+@dataclass(frozen=True)
+class NavigationResult:
+    """Aggregate performance metrics for a sequence of waypoint segments."""
+
+    segments: tuple[WaypointResult, ...]
+    """Immutable results for each waypoint segment."""
+
+    def __post_init__(self) -> None:
+        """Convert segments to a tuple and validate the contained results."""
+
+        segments = tuple(self.segments)
+        if not segments:
+            raise ValueError("segments must not be empty.")
+        if any(not isinstance(segment, WaypointResult) for segment in segments):
+            raise ValueError("segments must contain only WaypointResult values.")
+        object.__setattr__(self, "segments", segments)
+
+    @property
+    def total_time(self) -> float:
+        """Total travel time across all segments, in seconds."""
+
+        return sum((segment.travel_time for segment in self.segments), 0.0)
+
+    @property
+    def total_path_length(self) -> float:
+        """Total distance traveled across all segments, in meters."""
+
+        return sum((segment.path_length for segment in self.segments), 0.0)
+
+    @property
+    def waypoints_reached(self) -> int:
+        """Number of waypoint segments reached."""
+
+        return sum(segment.reached for segment in self.segments)
+
+    @property
+    def all_reached(self) -> bool:
+        """Whether every waypoint segment was reached."""
+
+        return all(segment.reached for segment in self.segments)

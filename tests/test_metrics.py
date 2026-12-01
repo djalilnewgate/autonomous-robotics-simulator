@@ -3,7 +3,7 @@ import math
 
 import pytest
 
-from robot_sim.metrics import WaypointResult
+from robot_sim.metrics import NavigationResult, WaypointResult
 
 
 def test_waypoint_result_stores_all_fields():
@@ -127,3 +127,85 @@ def test_zero_nonnegative_metrics_are_accepted():
     assert result.travel_time == 0.0
     assert result.position_error == 0.0
     assert result.path_length == 0.0
+
+
+def make_waypoint_result(reached, travel_time, path_length):
+    return WaypointResult(
+        target_x=0.0,
+        target_y=0.0,
+        reached=reached,
+        travel_time=travel_time,
+        position_error=0.0,
+        heading_error=0.0,
+        path_length=path_length,
+    )
+
+
+def test_navigation_result_aggregates_segment_metrics():
+    result = NavigationResult(
+        (
+            make_waypoint_result(True, 1.5, 2.0),
+            make_waypoint_result(False, 2.0, 3.5),
+            make_waypoint_result(True, 0.5, 1.0),
+        )
+    )
+
+    assert result.total_time == pytest.approx(4.0)
+    assert result.total_path_length == pytest.approx(6.5)
+    assert result.waypoints_reached == 2
+    assert result.all_reached is False
+
+
+def test_navigation_result_all_reached_when_every_segment_reached():
+    result = NavigationResult(
+        (
+            make_waypoint_result(True, 1.0, 1.0),
+            make_waypoint_result(True, 2.0, 2.0),
+        )
+    )
+
+    assert result.all_reached is True
+
+
+def test_navigation_result_copies_list_input_to_tuple():
+    segments = [make_waypoint_result(True, 1.0, 2.0)]
+    result = NavigationResult(segments)
+
+    segments.append(make_waypoint_result(False, 3.0, 4.0))
+
+    assert isinstance(result.segments, tuple)
+    assert len(result.segments) == 1
+
+
+def test_navigation_result_rejects_empty_segments():
+    with pytest.raises(ValueError, match="empty"):
+        NavigationResult([])
+
+
+def test_navigation_result_rejects_non_waypoint_result_segment():
+    with pytest.raises(ValueError, match="WaypointResult"):
+        NavigationResult([1])
+
+
+def test_navigation_result_is_immutable():
+    result = NavigationResult((make_waypoint_result(True, 1.0, 2.0),))
+
+    with pytest.raises(FrozenInstanceError):
+        result.segments = ()
+
+
+def test_navigation_result_single_segment_totals():
+    segment = make_waypoint_result(True, 2.5, 3.75)
+    result = NavigationResult((segment,))
+
+    assert result.total_time == pytest.approx(segment.travel_time)
+    assert result.total_path_length == pytest.approx(segment.path_length)
+    assert result.waypoints_reached == 1
+    assert result.all_reached is True
+
+
+def test_navigation_result_zero_totals_are_floats():
+    result = NavigationResult((make_waypoint_result(True, 0.0, 0.0),))
+
+    assert isinstance(result.total_time, float)
+    assert isinstance(result.total_path_length, float)
