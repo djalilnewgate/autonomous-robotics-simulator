@@ -235,3 +235,37 @@ def test_wheel_positions_integrate_angular_velocity():
     assert robot.left_motor.angular_position < (
         average_velocity * 0.1
     )
+import math
+
+
+def test_robot_has_600_cpr_encoders():
+    robot = Robot()
+
+    assert robot.left_encoder.counts_per_revolution == 600
+    assert robot.right_encoder.counts_per_revolution == 600
+
+
+def test_robot_encoders_are_independent():
+    robot = Robot()
+
+    assert robot.left_encoder is not robot.right_encoder
+
+
+def test_left_encoder_measures_wheel_position():
+    robot = Robot()
+
+    robot.left_motor.angular_position = math.radians(10.4)
+
+    assert robot.left_encoder_position == pytest.approx(
+        math.radians(10.2)
+    )
+
+
+def test_right_encoder_measures_wheel_position():
+    robot = Robot()
+
+    robot.right_motor.angular_position = math.radians(20.4)
+
+    assert robot.right_encoder_position == pytest.approx(
+        math.radians(20.4)
+    )

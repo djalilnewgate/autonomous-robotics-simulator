@@ -4,12 +4,12 @@ import math
 
 from robot_sim.motor import Motor
 from robot_sim.config import RobotConfig
-
+from robot_sim.encoder import Encoder
 
 @dataclass
 class Robot:
     """Differential-drive robot with coupled motor and chassis dynamics."""
-
+    
     x: float = 0.0
     y: float = 0.0
     theta: float = 0.0
@@ -18,13 +18,35 @@ class Robot:
 
     left_motor: Motor = field(init=False)
     right_motor: Motor = field(init=False)
+    encoder_counts_per_revolution: int = 600
+    encoder_noise_std: float = 0.0
+    encoder_random_seed: int | None = None
 
+    left_encoder: Encoder = field(init=False)
+    right_encoder: Encoder = field(init=False)
     def __post_init__(self):
-        """Initialize motors using their respective configurations."""
+        """Initialize motors and encoders."""
 
         self.left_motor = Motor(config=self.config.left_motor)
         self.right_motor = Motor(config=self.config.right_motor)
 
+        self.left_encoder = Encoder(
+            counts_per_revolution=self.encoder_counts_per_revolution,
+            noise_std=self.encoder_noise_std,
+            random_seed=self.encoder_random_seed,
+        )
+
+        right_seed = (
+            None
+            if self.encoder_random_seed is None
+            else self.encoder_random_seed + 1
+        )
+
+        self.right_encoder = Encoder(
+            counts_per_revolution=self.encoder_counts_per_revolution,
+            noise_std=self.encoder_noise_std,
+            random_seed=right_seed,
+        )
     def update(self, v_left: float, v_right: float, dt: float) -> None:
         """Update robot pose using exact differential-drive kinematics."""
 
@@ -275,4 +297,17 @@ class Robot:
         self.theta = math.atan2(
             math.sin(self.theta),
             math.cos(self.theta)
+        )
+    @property
+    def left_encoder_position(self) -> float:
+        """Measured left wheel position from the encoder."""
+        return self.left_encoder.measure_angle(
+            self.left_motor.angular_position
+        )
+
+    @property
+    def right_encoder_position(self) -> float:
+        """Measured right wheel position from the encoder."""
+        return self.right_encoder.measure_angle(
+            self.right_motor.angular_position
         )

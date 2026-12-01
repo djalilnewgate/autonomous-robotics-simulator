@@ -249,3 +249,55 @@ def test_position_control_rejects_invalid_time_step():
         simulation.run_position_control(
             controller, 1.0, 1.0, duration=1.0, dt=0.0
         )
+
+def test_position_control_uses_encoder_feedback():
+    simulation = Simulation()
+
+    controller = WheelPositionController(
+        left=PIDController(5.0, 0.0, 1.0, -12.0, 12.0),
+        right=PIDController(5.0, 0.0, 1.0, -12.0, 12.0),
+    )
+
+    simulation.run_position_control(
+        controller,
+        target_left=1.0,
+        target_right=1.0,
+        duration=3.0,
+        dt=0.01,
+        use_encoders=True,
+    )
+
+    assert simulation.robot.left_motor.angular_position > 0.0
+    assert simulation.robot.right_motor.angular_position > 0.0
+
+
+def test_position_control_ideal_feedback_remains_default():
+    simulation = Simulation()
+
+    controller = WheelPositionController(
+        left=PIDController(5.0, 0.0, 1.0, -12.0, 12.0),
+        right=PIDController(5.0, 0.0, 1.0, -12.0, 12.0),
+    )
+
+    simulation.run_position_control(
+        controller,
+        target_left=1.0,
+        target_right=1.0,
+        duration=3.0,
+        dt=0.01,
+    )
+
+    assert simulation.robot.left_motor.angular_position == pytest.approx(
+        1.0, abs=0.01
+    )
+
+
+def test_encoder_feedback_uses_quantized_measurements():
+    simulation = Simulation()
+
+    simulation.robot.left_motor.angular_position = 0.123
+
+    assert simulation.robot.left_encoder_position != pytest.approx(0.123)
+    assert simulation.robot.left_encoder_position == pytest.approx(
+        simulation.robot.left_encoder.measure_angle(0.123)
+    )

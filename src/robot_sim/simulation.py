@@ -91,6 +91,7 @@ class Simulation:
             )
 
             elapsed += step_dt
+
     def run_position_control(
         self,
         controller: WheelPositionController,
@@ -98,8 +99,9 @@ class Simulation:
         target_right: float,
         duration: float,
         dt: float = 0.01,
+        use_encoders: bool = False,
     ) -> None:
-        """Control both wheel positions using closed-loop PID."""
+        """Control wheel positions using ideal or encoder feedback."""
 
         if duration <= 0:
             raise ValueError("Duration must be positive.")
@@ -112,8 +114,12 @@ class Simulation:
         while elapsed < duration - 1e-12:
             step_dt = min(dt, duration - elapsed)
 
-            measured_left = self.robot.left_motor.angular_position
-            measured_right = self.robot.right_motor.angular_position
+            if use_encoders:
+                measured_left = self.robot.left_encoder_position
+                measured_right = self.robot.right_encoder_position
+            else:
+                measured_left = self.robot.left_motor.angular_position
+                measured_right = self.robot.right_motor.angular_position
 
             voltage_left, voltage_right = (
                 controller.compute_voltages(
