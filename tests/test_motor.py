@@ -172,3 +172,117 @@ def test_geared_motor_torque_scaling():
         96.0 * 1e-5,
         rel=1e-3,
     )
+
+
+def make_reference_motor_config(**overrides):
+    parameters = {
+        "nominal_voltage": 12.0,
+        "output_no_load_speed_rpm": 200.0,
+        "no_load_current": 0.25,
+        "stall_current": 6.0,
+        "gear_ratio": 30.0,
+        "inductance": 0.0007,
+        "rotor_inertia": 2.0e-5,
+    }
+    parameters.update(overrides)
+    return MotorConfig.from_datasheet(**parameters)
+
+
+def test_motor_config_from_datasheet_derives_parameters():
+    config = make_reference_motor_config()
+
+    assert config.resistance == pytest.approx(2.0)
+    assert config.back_emf_constant == pytest.approx(0.0183028, rel=1e-4)
+    assert config.torque_constant == config.back_emf_constant
+    assert config.friction == pytest.approx(7.28e-6, rel=1e-2)
+    assert config.gear_ratio == 30.0
+    assert config.inductance == 0.0007
+    assert config.inertia == 2.0e-5
+
+
+def test_motor_config_from_datasheet_gear_defaults():
+    config = MotorConfig.from_datasheet(
+        nominal_voltage=12.0,
+        output_no_load_speed_rpm=200.0,
+        no_load_current=0.25,
+        stall_current=6.0,
+    )
+
+    assert config.gear_ratio == 1.0
+    assert config.gear_efficiency == 1.0
+
+
+def test_motor_from_datasheet_no_load_round_trip():
+    import math
+
+    config = make_reference_motor_config()
+    output_speed = 200.0 * 2.0 * math.pi / 60.0
+    motor = Motor(config=config, current=0.25, angular_velocity=output_speed)
+
+    motor.update(12.0, 0.01)
+
+    assert motor.angular_velocity == pytest.approx(output_speed, rel=1e-3)
+    assert motor.current == pytest.approx(0.25, abs=1e-3)
+
+
+def test_motor_from_datasheet_stall_consistency():
+    config = make_reference_motor_config()
+    motor = Motor(config=config, current=6.0, angular_velocity=0.0)
+
+    motor.update(12.0, 1e-5)
+
+    assert motor.current == pytest.approx(6.0, rel=1e-3)
+    assert config.output_torque_constant * 6.0 == pytest.approx(
+        3.29,
+        rel=1e-2,
+    )
+
+
+@pytest.mark.parametrize(
+    "parameter",
+    [
+        "nominal_voltage",
+        "output_no_load_speed_rpm",
+        "no_load_current",
+        "stall_current",
+    ],
+)
+@pytest.mark.parametrize("invalid_value", [0.0, -1.0, float("nan")])
+def test_motor_config_from_datasheet_rejects_invalid_positive_values(
+    parameter, invalid_value
+):
+    with pytest.raises(ValueError, match=parameter):
+        make_reference_motor_config(**{parameter: invalid_value})
+
+
+@pytest.mark.parametrize("stall_current", [0.25, 0.2])
+def test_motor_config_from_datasheet_requires_stall_current_above_no_load(
+    stall_current,
+):
+    with pytest.raises(ValueError, match="stall_current"):
+        make_reference_motor_config(stall_current=stall_current)
+
+
+def test_motor_config_from_datasheet_gear_efficiency_passthrough():
+    config = make_reference_motor_config(gear_efficiency=0.8)
+
+    assert config.gear_efficiency == 0.8
+
+
+def test_motor_config_from_datasheet_rejects_invalid_gear_efficiency():
+    with pytest.raises(ValueError):
+        make_reference_motor_config(gear_efficiency=1.5)
+
+
+@pytest.mark.parametrize(
+    "gear_ratio", [0.0, -1.0, float("nan"), float("inf")]
+)
+def test_motor_config_from_datasheet_rejects_invalid_gear_ratio(gear_ratio):
+    with pytest.raises(ValueError, match="gear_ratio"):
+        MotorConfig.from_datasheet(
+            12.0,
+            200.0,
+            0.25,
+            6.0,
+            gear_ratio=gear_ratio,
+        )
